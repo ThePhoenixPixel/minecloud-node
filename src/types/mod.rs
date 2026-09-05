@@ -103,3 +103,41 @@ impl fmt::Display for ServiceStatus {
         write!(f, "{}", value)
     }
 }
+
+/// Node State
+/// State	Bedeutung
+/// Starting	Node ist gerade gestartet und initialisiert sich
+/// Online	Node ist vollständig verbunden und kann Tasks/Services ausführen
+/// Draining	Node nimmt keine neuen Tasks mehr an, arbeitet bestehende aber noch ab
+/// Offline	Node ist bewusst nicht verfügbar bzw. sauber getrennt
+/// Error	Node ist erreichbar/registriert, aber hat einen Fehlerzustand
+#[derive(Serialize, Deserialize, PartialEq, Clone, Copy, Debug)]
+pub enum NodeState {
+    #[serde(rename = "starting")]
+    Starting,
+
+    #[serde(rename = "online")]
+    Online,
+
+    #[serde(rename = "draining")]
+    Draining,
+
+    #[serde(rename = "offline")]
+    Offline,
+
+    #[serde(rename = "error")]
+    Error,
+}
+
+impl fmt::Display for NodeState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let value = match self {
+            NodeState::Starting => "starting",
+            NodeState::Online => "online",
+            NodeState::Draining => "draining",
+            NodeState::Offline => "offline",
+            NodeState::Error => "error",
+        };
+        write!(f, "{}", value)
+    }
+}
