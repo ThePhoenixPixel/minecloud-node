@@ -263,6 +263,7 @@ pub struct CloudConfigSystem {
     system_plugins_folder: String,
     software_files_folder: String,
     software_lib_folder: String,
+    cluster_folder: String,
 }
 
 impl CloudConfigSystem {
@@ -272,6 +273,7 @@ impl CloudConfigSystem {
         software_files_folder: &String,
         software_lib_folder: &String,
         software_config_folder: &String,
+        cluster_folder: &String,
     ) -> CloudConfigSystem {
         CloudConfigSystem {
             default_task: default_task.clone(),
@@ -279,6 +281,7 @@ impl CloudConfigSystem {
             software_files_folder: software_files_folder.clone(),
             software_lib_folder: software_lib_folder.clone(),
             software_config_folder: software_config_folder.clone(),
+            cluster_folder: cluster_folder.clone(),
         }
     }
 
@@ -317,6 +320,18 @@ impl CloudConfigSystem {
     pub fn get_software_lib_folder_path(&self) -> PathBuf {
         Utils::get_path(&self.get_software_lib_folder())
     }
+
+    pub fn get_cluster_folder(&self) -> &String {
+        &self.cluster_folder
+    }
+    pub fn get_cluster_folder_path(&self) -> PathBuf {
+        Utils::get_path(self.get_cluster_folder())
+    }
+
+    pub fn get_cluster_config_path(&self) -> PathBuf {
+        Utils::get_path(self.get_cluster_folder()).join("cluster.json")
+    }
+
 }
 fn get_default_file() -> String {
     let json_str = r#"

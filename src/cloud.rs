@@ -319,6 +319,9 @@ impl Cloud {
         // create software folder
         fs::create_dir_all(config_path.get_system_folder().get_software_config_path())?;
 
+        // create cluster folder
+        fs::create_dir_all(config_path.get_system_folder().get_cluster_config_path())?;
+
         log_info!(2, "All Folders are safe :=)");
         Ok(())
     }
