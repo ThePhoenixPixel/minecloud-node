@@ -12,7 +12,7 @@ use crate::database::table::Tables;
 use crate::log_info;
 use crate::manager::{GroupManagerRef, Manager, NodeManager, PlayerManagerRef, TaskManagerRef};
 use crate::node::scheduler::Scheduler;
-use crate::terminal::cmd::Cmd;
+use crate::terminal::Cmd;
 use crate::utils::error::*;
 use crate::utils::error::*;
 use crate::utils::log::logger::Logger;
@@ -20,9 +20,10 @@ use crate::utils::log::logger::Logger;
 #[cfg(feature = "rest-api")]
 use crate::api::external::restapi_main::ApiMain;
 
+
 pub struct Cloud {
     config: Arc<CloudConfig>,
-    _software_config: SoftwareConfigRef,
+    software_config: SoftwareConfigRef,
     db: Arc<DatabaseManager>,
     scheduler: Arc<Scheduler>,
     task_manager: TaskManagerRef,
@@ -57,7 +58,7 @@ impl Cloud {
 
         Ok(Self {
             config,
-            _software_config: software_config,
+            software_config,
             db,
             scheduler,
             node_manager: nm,
@@ -70,6 +71,9 @@ impl Cloud {
     pub fn get_config(&self) -> &CloudConfig {
         &self.config
     }
+    pub fn get_software_config(&self) -> SoftwareConfigRef {
+        self.software_config.clone()
+    }
     pub fn get_db(&self) -> &Arc<DatabaseManager> {
         &self.db
     }
@@ -79,7 +83,7 @@ impl Cloud {
     pub fn get_scheduler(&self) -> &Arc<Scheduler> {
         &self.scheduler
     }
-    pub fn get_task_manager(self) -> TaskManagerRef {
+    pub fn get_task_manager(&self) -> TaskManagerRef {
         self.task_manager.clone()
     }
     pub fn get_player_manager(&self) -> PlayerManagerRef {
