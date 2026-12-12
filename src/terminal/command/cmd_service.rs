@@ -1,112 +1,71 @@
-use std::io::{Error, ErrorKind};
-use std::sync::Arc;
-use tokio::sync::RwLock;
+use async_trait::async_trait;
 
-use crate::cloud::Cloud;
 use crate::log_info;
-use crate::terminal::command_manager::CommandManager;
-use crate::types::Service;
+use crate::terminal::{candidates, CmdContext, CmdError, CmdResult, Command};
 
 pub struct CmdService;
 
-impl CommandManager for CmdService {
-    async fn execute(cloud: Arc<RwLock<Cloud>>, args: Vec<&str>) -> Result<(), Error> {
-        let arg1 = match args.get(1) {
-            Some(arg1) => *arg1,
-            None => {
-                return Err(Error::new(
-                    ErrorKind::Other,
-                    "bitte gebe ein argument an -> list /  an".to_string(),
-                ));
-            }
-        };
+#[async_trait]
+impl Command for CmdService {
+    fn name(&self) -> &'static str {
+        "service"
+    }
 
-        match arg1 {
-            "list" => list(cloud.clone(), args).await,
-            "reload" => reload(cloud.clone()).await,
-            _ => Err(Error::new(
-                ErrorKind::Other,
-                "bitte gebe ein gültiges argument an -> list /  an".to_string(),
-            )),
+    fn aliases(&self) -> &'static [&'static str] {
+        &["services"]
+    }
+
+    fn description(&self) -> &'static str {
+        "Locale Services anzeigen"
+    }
+
+    fn usage(&self) -> &'static str {
+        "service list [--online|--on]"
+    }
+
+    async fn execute(&self, ctx: &CmdContext<'_>, args: &[&str]) -> CmdResult {
+        match args {
+            ["list"] => list(ctx, false).await,
+            ["list", "--online" | "--on"] => list(ctx, true).await,
+            _ => Err(CmdError::usage(self.usage())),
         }
     }
-    fn tab_complete(_args: Vec<&str>) -> Vec<String> {
-        todo!()
+
+    fn complete(&self, args: &[&str]) -> Vec<String> {
+        match args {
+            [] => candidates(&["list"], ""),
+            [current] => candidates(&["list"], current),
+            ["list", current] => candidates(&["--online"], current),
+            _ => Vec::new(),
+        }
     }
 }
 
-async fn reload(_cloud: Arc<RwLock<Cloud>>) -> Result<(), Error> {
-    /*
-    let services = cloud.lock().await.get_all().get_all().await;
+async fn list(ctx: &CmdContext<'_>, only_online: bool) -> CmdResult {
+    let service_manager = ctx.cloud.read().await.get_node_manager().get_service_manager();
+    let services = service_manager.read().await.filter_services(|_| true).await;
 
-    for service in services {
-        service.connect_to_network().await?;
-    }
-    log_info!("Service neu reloaded");
+    log_info!("Name | Status | Spieler | Server Address | Plugin Listener");
 
-     */
-
-    //Ok(())
-    todo!();
-}
-
-async fn list(cloud: Arc<RwLock<Cloud>>, args: Vec<&str>) -> Result<(), Error> {
-    let service_manager = {
-        let cloud_guard = cloud.read().await;
-        cloud_guard.get_node_manager()
-    };
-    todo!()
-    /*
-    let services = service_manager
-        .read()
-        .await
-        .get_all()
-        .iter()
-        .map(async |s| s.read().await.get_service().clone())
-        .collect();
-    let arg2 = match args.get(2) {
-        Some(arg2) => *arg2,
-        None => return list_all(&services),
-    };
-
-    match arg2 {
-        "--online" => list_online(&services),
-        "--on" => list_online(&services),
-        _ => Err(Error::new(
-            ErrorKind::Other,
-            "bitte gebe einen gültigen para an -> --online, --on".to_string(),
-        )),
-    }*/
-}
-
-fn list_online(services: &Vec<Service>) -> Result<(), Error> {
-    log_info!("Dies sind alle Online Services:");
-    log_info!("Name | Server Address | Plugin Listener");
-    for service in services {
-        if !service.is_start() {
+    let mut shown: u32 = 0;
+    for service in &services {
+        let s = service.read().await;
+        if only_online && !s.is_running() {
             continue;
         }
-
         log_info!(
-            "{} | {} | {}",
-            service.get_name(),
-            service.get_server_listener().to_string(),
-            service.get_plugin_listener().to_string()
+            "{} | {:?} | {} | {} | {}",
+            s.get_name(),
+            s.get_status(),
+            s.get_current_players(),
+            s.get_server_listener().to_string(),
+            s.get_plugin_listener().to_string()
         );
+        shown += 1;
     }
-    Ok(())
-}
 
-fn list_all(services: &Vec<Service>) -> Result<(), Error> {
-    log_info!("Name | Server Address | Plugin Listener | Online");
-    for service in services {
-        log_info!(
-            "{} | {} | {} | {} ",
-            service.get_name(),
-            service.get_server_listener().to_string(),
-            service.get_plugin_listener().to_string(),
-            service.is_start()
-        );
+    if shown == 0 {
+        log_info!("No services found");
     }
     Ok(())
 }
