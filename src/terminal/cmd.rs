@@ -6,11 +6,7 @@ use tokio::sync::RwLock;
 
 use crate::cloud::Cloud;
 use crate::log_error;
-use crate::terminal::command::cmd_help::CmdHelp;
-use crate::terminal::command::cmd_me::CmdMe;
-use crate::terminal::command::cmd_service::CmdService;
-//use crate::terminal::command::cmd_task::CmdTask;
-use crate::terminal::command::cmd_template::CmdTemplate;
+use crate::terminal::command::*;
 use crate::terminal::command_manager::CommandManager;
 
 pub struct Cmd {
@@ -50,7 +46,7 @@ impl Cmd {
             }
             .to_lowercase();
 
-            // check ob stop or exit execute in the input the stop the cloud
+            // check is stop or exit execute in the input the stop the cloud
             if command == "exit" || command == "stop" {
                 break;
             }
@@ -72,7 +68,7 @@ impl Cmd {
     ) -> Result<(), Error> {
         match command {
             "help" => CmdHelp::execute(cloud, args).await,
-            "task" => todo!(), //CmdTask::execute(cloud, args).await,
+            "task" => CmdTask::execute(cloud, args).await,
             "service" => CmdService::execute(cloud, args).await,
             "template" => CmdTemplate::execute(cloud, args).await,
             "me" => match CmdMe::execute(cloud, args).await {
