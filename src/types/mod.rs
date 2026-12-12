@@ -2,9 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::cmp::PartialEq;
 use std::fmt;
 use std::path::Path;
+use std::sync::Arc;
 use strum_macros::EnumIter;
+use tokio::sync::RwLock;
 use uuid::Uuid;
 
+use crate::cloud::Cloud;
 pub use group::*;
 pub use installer::*;
 pub use join_strategy::*;
@@ -32,6 +35,9 @@ mod software_link;
 
 /// EntityId for Service
 pub type EntityId = Uuid;
+
+/// CloudRef
+pub type CloudRef = Arc<RwLock<Cloud>>;
 
 /// SoftwareType
 #[derive(Serialize, Deserialize, Clone, Debug, Default, EnumIter, Eq, Hash, PartialEq)]
