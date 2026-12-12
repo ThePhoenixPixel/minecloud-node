@@ -1,7 +1,7 @@
 use bx::path::Directory;
 use database_manager::DatabaseManager;
-use rand::RngExt;
 use rand::prelude::IteratorRandom;
+use rand::RngExt;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
@@ -76,14 +76,13 @@ impl GroupManager {
     }
 
     pub async fn get_template_rng(&self, group_ref: &GroupRef) -> Option<Template> {
+        let templates = {
+            group_ref.read().await.get_templates().clone()
+        };
+
         let mut rng = rand::rng();
-        group_ref
-            .read()
-            .await
-            .get_templates()
-            .clone()
-            .into_iter()
-            .choose(&mut rng)
+
+        templates.into_iter().choose(&mut rng)
     }
 
     // Select Template based on Priority (higher priority = higher chance)
