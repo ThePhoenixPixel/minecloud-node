@@ -1,6 +1,5 @@
 use colored::{ColoredString, Colorize};
 use database_manager::DatabaseManager;
-use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +13,7 @@ use crate::log_info;
 use crate::manager::{GroupManagerRef, Manager, NodeManager, PlayerManagerRef, TaskManagerRef};
 use crate::node::scheduler::Scheduler;
 use crate::terminal::cmd::Cmd;
+use crate::utils::error::*;
 use crate::utils::error::*;
 use crate::utils::log::logger::Logger;
 
@@ -101,7 +101,7 @@ impl Cloud {
         Logger::init_log_level(cloud_config.get_log_level());
 
         // check folder
-        Cloud::check_folder(&cloud_config).expect("Checking Folder failed");
+        Cloud::check_folder(&cloud_config)?;
 
         let cloud = Arc::new(RwLock::new(
             Cloud::new(cloud_config, url)
@@ -298,29 +298,29 @@ impl Cloud {
         println!(" ");
     }
 
-    pub fn check_folder(cloud_config: &CloudConfig) -> Result<(), Box<dyn Error>> {
+    pub fn check_folder(cloud_config: &CloudConfig) -> CloudResult<()> {
         let config_path = cloud_config.get_cloud_path();
 
         // create task folder
-        fs::create_dir_all(config_path.get_task_folder_path())?;
+        fs::create_dir_all(config_path.get_task_folder_path()).into_cloud_error(CantCreateTaskFolder)?;
 
         // create template folder
-        fs::create_dir_all(config_path.get_template_folder_path())?;
+        fs::create_dir_all(config_path.get_template_folder_path()).into_cloud_error(CantCreateTemplateFolder)?;
 
         // create group folder
-        fs::create_dir_all(config_path.get_group_folder_path())?;
+        fs::create_dir_all(config_path.get_group_folder_path()).into_cloud_error(CantCreateGroupFolder)?;
 
         // create service temp folder
-        fs::create_dir_all(config_path.get_service_folder().get_temp_folder_path())?;
+        fs::create_dir_all(config_path.get_service_folder().get_temp_folder_path()).into_cloud_error(CantCreateServiceTempFolder)?;
 
         // create service static folder
-        fs::create_dir_all(config_path.get_service_folder().get_static_folder_path())?;
+        fs::create_dir_all(config_path.get_service_folder().get_static_folder_path()).into_cloud_error(CantCreateServiceStaticFolder)?;
 
         // create software folder
-        fs::create_dir_all(config_path.get_system_folder().get_software_config_path())?;
+        fs::create_dir_all(config_path.get_system_folder().get_software_config_path()).into_cloud_error(CantCreateSoftwareFolder)?;
 
         // create cluster folder
-        fs::create_dir_all(config_path.get_system_folder().get_cluster_config_path())?;
+        fs::create_dir_all(config_path.get_system_folder().get_cluster_config_path()).into_cloud_error(CantCreateClusterFolder)?;
 
         log_info!(2, "All Folders are safe :=)");
         Ok(())

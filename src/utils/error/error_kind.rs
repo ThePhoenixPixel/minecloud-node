@@ -28,6 +28,13 @@ pub enum CloudErrorKind {
     CantFetchSoftwareIndex,
     CantParseSoftwareIndex,
     CantDownloadSoftwareConfig,
+    CantCreateTaskFolder,
+    CantCreateTemplateFolder,
+    CantCreateGroupFolder,
+    CantCreateServiceTempFolder,
+    CantCreateServiceStaticFolder,
+    CantCreateSoftwareFolder,
+    CantCreateClusterFolder,
 
     /// 21.xxx Task
     TaskNotFound,
