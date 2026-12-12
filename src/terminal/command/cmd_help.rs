@@ -1,23 +1,49 @@
-use std::io::Error;
-use std::sync::Arc;
-use tokio::sync::RwLock;
+use async_trait::async_trait;
 
-use crate::cloud::Cloud;
-use crate::config::SoftwareConfig;
-use crate::terminal::command_manager::CommandManager;
+use crate::log_info;
+use crate::terminal::{CmdContext, CmdError, CmdResult, Command};
+
 
 pub struct CmdHelp;
 
-impl CommandManager for CmdHelp {
-    async fn execute(_cloud: Arc<RwLock<Cloud>>, _args: Vec<&str>) -> Result<(), Error> {
-        let config = SoftwareConfig::get();
-
-        println!("{:?}", config);
-
-        Ok(())
+#[async_trait]
+impl Command for CmdHelp {
+    fn name(&self) -> &'static str {
+        "help"
     }
 
-    fn tab_complete(_args: Vec<&str>) -> Vec<String> {
-        todo!()
+    fn aliases(&self) -> &'static [&'static str] {
+        &["?"]
+    }
+
+    fn description(&self) -> &'static str {
+        "Zeigt alle Befehle oder die Hilfe zu einem Befehl"
+    }
+
+    fn usage(&self) -> &'static str {
+        "help [befehl]"
+    }
+
+    async fn execute(&self, ctx: &CmdContext<'_>, args: &[&str]) -> CmdResult {
+        match args {
+            [] => {
+                log_info!("Verfügbare Befehle:");
+                for command in ctx.registry.all() {
+                    log_info!("  {:<10} {}", command.name(), command.description());
+                }
+                log_info!("  exit       Cloud beenden (auch: stop, Strg+C)");
+                Ok(())
+            }
+            [name, ..] => match ctx.registry.get(&name.to_lowercase()) {
+                Some(command) => {
+                    log_info!("{}: {}", command.name(), command.description());
+                    if !command.usage().is_empty() {
+                        log_info!("Benutzung: {}", command.usage());
+                    }
+                    Ok(())
+                }
+                None => Err(CmdError::UnknownCommand(name.to_string())),
+            },
+        }
     }
 }
