@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
-
+pub use crate::terminal::cmd::Cmd;
 use crate::types::CloudRef;
 use crate::utils::error::CloudError;
 
