@@ -4,16 +4,15 @@ use database_manager::types::{
 use database_manager::{DatabaseController, Table, TableDerive};
 use uuid::Uuid;
 
-use crate::database::table::TableServices;
 use crate::database::DBTools;
 use crate::types::PlayerSession;
-use database_manager::types::DbType;
 
-pub enum ServiceTypeUuid {
-    Backend(Uuid),
-    Proxy(Uuid)
-}
-
+/// Eine Session pro Spieler.
+///
+/// * `proxy_service_uuid`   – Proxy, auf dem der Spieler online ist (gesetzt beim Proxy-Join)
+/// * `backend_service_uuid` – Backend-Server, auf dem er gerade ist (NULL solange er auf keinem ist)
+///
+/// Die Spielerzahl eines Services ist die Anzahl der Sessions, die auf ihn zeigen.
 #[derive(TableDerive, Debug, Clone)]
 #[table_name("t_player_sessions")]
 pub struct TablePlayerSessions {
@@ -25,6 +24,7 @@ pub struct TablePlayerSessions {
     #[nullable]
     updated_at: Option<DBDatetime>,
 
+    #[unique]
     player_id: DBUInt,
 
     proxy_service_uuid: DBVarChar,
@@ -50,42 +50,101 @@ impl TablePlayerSessions {
         Ok(())
     }
 
-    pub async fn update_by_player_id<M: DatabaseController>(
+    /// Setzt den Backend-Server der Session (Join auf einem Backend oder Serverwechsel).
+    pub async fn set_backend_by_player_id<M: DatabaseController>(
         manager: &M,
-        id: u64,
-        service_uuid: &ServiceTypeUuid,
-    ) -> DbResult<()> {
+        player_id: u64,
+        backend_service_uuid: &Uuid,
+    ) -> DbResult<usize> {
         manager
             .update(
                 Self::table_name(),
-                &QueryFilters::new().add(Filter::eq("player_id", Value::from(id))),
+                &QueryFilters::new().add(Filter::eq("player_id", Value::from(player_id))),
                 &Row::from([
                     (
                         "updated_at".to_string(),
                         Value::DateTime(DBDatetime::get_now()),
                     ),
-                    match service_uuid {
-                        ServiceTypeUuid::Backend(uuid) => {
-                            ("backend_service_uuid".to_string(), DBTools::uuid_to_value(uuid))
-                        }
-                        ServiceTypeUuid::Proxy(uuid) => {
-                            ("proxy_service_uuid".to_string(), DBTools::uuid_to_value(uuid))
-                        }
-                    }
+                    (
+                        "backend_service_uuid".to_string(),
+                        DBTools::uuid_to_value(backend_service_uuid),
+                    ),
                 ]),
             )
-            .await?;
-        Ok(())
+            .await
     }
 
-    pub async fn delete_by_player_id<M: DatabaseController>(manager: &M, id: u64) -> DbResult<()> {
+    /// Leert den Backend-Server der Session, aber nur wenn der Spieler noch auf genau diesem
+    /// Backend steht. Bei einem Serverwechsel kann das Leave vom alten Server nach dem Join
+    /// auf dem neuen ankommen, dann darf der neue Eintrag nicht gelöscht werden.
+    pub async fn clear_backend_by_player_id<M: DatabaseController>(
+        manager: &M,
+        player_id: u64,
+        backend_service_uuid: &Uuid,
+    ) -> DbResult<usize> {
+        let filters = QueryFilters::new()
+            .add(Filter::eq("player_id", Value::from(player_id)))
+            .add(Filter::eq(
+                "backend_service_uuid",
+                DBTools::uuid_to_value(backend_service_uuid),
+            ));
+        Self::clear_backend(manager, &filters).await
+    }
+
+    /// Leert bei allen Sessions den Backend-Server (Backend wurde gestoppt).
+    pub async fn clear_backend_by_service<M: DatabaseController>(
+        manager: &M,
+        backend_service_uuid: &Uuid,
+    ) -> DbResult<usize> {
+        let filters = QueryFilters::new().add(Filter::eq(
+            "backend_service_uuid",
+            DBTools::uuid_to_value(backend_service_uuid),
+        ));
+        Self::clear_backend(manager, &filters).await
+    }
+
+    async fn clear_backend<M: DatabaseController>(
+        manager: &M,
+        filters: &QueryFilters,
+    ) -> DbResult<usize> {
+        manager
+            .update(
+                Self::table_name(),
+                filters,
+                &Row::from([
+                    (
+                        "updated_at".to_string(),
+                        Value::DateTime(DBDatetime::get_now()),
+                    ),
+                    ("backend_service_uuid".to_string(), Value::Null),
+                ]),
+            )
+            .await
+    }
+
+    pub async fn delete_by_player_id<M: DatabaseController>(manager: &M, id: u64) -> DbResult<usize> {
         manager
             .delete(
                 Self::table_name(),
                 &QueryFilters::new().add(Filter::eq("player_id", Value::from(id))),
             )
-            .await?;
-        Ok(())
+            .await
+    }
+
+    /// Löscht alle Sessions eines Proxys (Proxy wurde gestoppt oder startet neu).
+    pub async fn delete_by_proxy<M: DatabaseController>(
+        manager: &M,
+        proxy_service_uuid: &Uuid,
+    ) -> DbResult<usize> {
+        manager
+            .delete(
+                Self::table_name(),
+                &QueryFilters::new().add(Filter::eq(
+                    "proxy_service_uuid",
+                    DBTools::uuid_to_value(proxy_service_uuid),
+                )),
+            )
+            .await
     }
 
     pub async fn find_by_player_id<M: DatabaseController>(
@@ -106,25 +165,28 @@ impl TablePlayerSessions {
         }
     }
 
-    pub async fn count_players_from_task<M: DatabaseController>(
+    /// Anzahl der Spieler auf einem Proxy
+    pub async fn count_by_proxy<M: DatabaseController>(
         db: &M,
-        task_name: &String,
+        proxy_service_uuid: &Uuid,
     ) -> DbResult<u64> {
-        let table_name = format!("{} ps", Self::table_name());
-        let z1 = format!("{}.backend_service_uuid", TablePlayerSessions::table_name());
-        let z11 = format!("{}.proxy_service_uuid", TableServices::table_name());
-        let z2 = format!("{}.uuid", TableServices::table_name());
-        let f = QueryFilters::new().add(Filter::eq(
-            format!("{}.task", TableServices::table_name()),
-            Value::from(task_name.to_string()),
+        let filters = QueryFilters::new().add(Filter::eq(
+            "proxy_service_uuid",
+            DBTools::uuid_to_value(proxy_service_uuid),
         ));
-        let mut rows = db
-            .query_with_join(&table_name, vec![(TableServices::table_name(), z1, z2.clone())], &f)
-            .await?;
-        let rows1 = db.query_with_join(&table_name, vec![(TableServices::table_name(), z11, z2)], &f).await?;
-        rows = [rows, rows1].concat();
+        Ok(db.count(Self::table_name(), &filters).await? as u64)
+    }
 
-        Ok(rows.len() as u64)
+    /// Anzahl der Spieler auf einem Backend-Server
+    pub async fn count_by_backend<M: DatabaseController>(
+        db: &M,
+        backend_service_uuid: &Uuid,
+    ) -> DbResult<u64> {
+        let filters = QueryFilters::new().add(Filter::eq(
+            "backend_service_uuid",
+            DBTools::uuid_to_value(backend_service_uuid),
+        ));
+        Ok(db.count(Self::table_name(), &filters).await? as u64)
     }
 
     pub fn get_id(&self) -> u64 {
@@ -137,7 +199,10 @@ impl From<TablePlayerSessions> for PlayerSession {
         PlayerSession::new(
             value.get_id(),
             Uuid::parse_str(value.proxy_service_uuid.value().as_ref()).unwrap(),
-            value.backend_service_uuid.map(|s| Uuid::parse_str(s.value().as_ref()).unwrap()),
+            value
+                .backend_service_uuid
+                .as_ref()
+                .and_then(|v| Uuid::parse_str(v.value().as_ref()).ok()),
         )
     }
 }
