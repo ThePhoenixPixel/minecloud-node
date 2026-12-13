@@ -140,8 +140,15 @@ async fn handle_connection(
         log_info!(3, "[API] Server '{}' lost connection", svc.get_name().await);
     }
 }
-
 async fn handle_text_message(msg: IncomingMessage, cloud: Arc<RwLock<Cloud>>) -> OutgoingMessage {
+    log_info!(
+        6,
+        "[WS] <- {:?} service={} request_id={:?}",
+        msg.get_msg_typ(),
+        msg.get_service_id(),
+        msg.get_request_id()
+    );
+
     let mut result = match msg.get_msg_typ() {
         IncomingMessageType::GetOnlineBackendServices => {
             APIInternalHandler::get_online_backend_services(cloud).await
