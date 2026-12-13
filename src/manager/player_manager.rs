@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::api::internal::{
     OutgoingMessage, OutgoingMessageType, PlayerActionMessage, ServiceInfoResponse,
 };
-use crate::database::table::{ServiceTypeUuid, TablePlayerEvents, TablePlayerSessions, TablePlayers};
+use crate::database::table::{TablePlayerEvents, TablePlayerSessions, TablePlayers};
 use crate::manager::{ServiceManagerRef, TaskManagerRef};
 use crate::types::{Player, PlayerAction, PlayerSession, ServiceProcessRef};
 use crate::utils::error::*;
@@ -49,93 +49,30 @@ impl PlayerManager {
         let p = Player::from(&req);
         let mut player = self.get_or_create_player(&p).await?;
 
-        let (mut current_players, task_ref) = {
+        let task_ref = {
             let s = service_ref.read().await;
-            let service = s.get_service();
-            let task_ref = self
-                .task_manager
-                .get_task_ref_from_name(service.get_task_name())
-                .await?;
-            (service.get_current_players(), task_ref)
+            self.task_manager
+                .get_task_ref_from_name(s.get_service().get_task_name())
+                .await?
         };
+        let id = service_ref.get_id().await;
+        let is_proxy = service_ref.is_proxy().await;
 
-        // Player Join
         if req.get_action() == PlayerAction::Join {
-            let id = service_ref.get_id().await;
-            current_players += 1;
-            self.add_event(&player, &service_ref, &req.get_action(), None)
-                .await?;
-
-            // join on proxy
-            if service_ref.is_proxy().await {
-                let service_manager = self.service_manager.read().await;
-                match service_manager.find_next_default_connect_server().await {
-                    Some(s) => {
-                        match Utils::convert_to_json(&ServiceInfoResponse::new(
-                            s.read().await.get_service(),
-                        )) {
-                            Some(data) => {
-                                out_msg =
-                                    OutgoingMessage::ok(None, OutgoingMessageType::Response, data)
-                            }
-                            None => {
-                                out_msg = OutgoingMessage::err(
-                                    None,
-                                    "Cant parse the ServerInfo".to_string(),
-                                )
-                            }
-                        };
-                    }
-                    None => {
-                        out_msg =
-                            OutgoingMessage::err(None, "Cant find a Default Server".to_string())
-                    }
-                };
-
-                self.create_session(&mut player, &id).await?;
-                self.update_last_login(&mut player).await?;
-            } else
-            // join on backend Server
-            {
-                self.update_session(&mut player, &ServiceTypeUuid::Backend(id)).await?;
+            if is_proxy {
+                out_msg = self.on_proxy_join(&mut player, &service_ref, &id).await?;
+            } else {
+                self.on_backend_join(&mut player, &service_ref, &id).await?;
             }
         } else if req.get_action() == PlayerAction::Leave {
-            current_players -= 1;
-
-            let session_id = player.get_session().clone().map(|s| s.get_id());
-            self.add_event(&player, &service_ref, &req.get_action(), session_id)
-                .await?;
             // todo: beim leaver eine zeit setezn der nächste der delteing würde gucjt nacj zeit ja dann delte wenn nicht zeit setzene ...
-            // leave proxy
-            if service_ref.is_proxy().await {
-                let player_id = player.get_id();
-                match self.delete_session(&mut player).await {
-                    Ok(_) => log_info!(7, "Session for Player |{}| deleted", player_id),
-                    Err(e) => log_warning!("Cant delete Session for Player |{}|: {}", player_id, e),
-                }
-            } else {
-                // leave backend Serve
-            }
+            self.on_leave(&mut player, &service_ref, &id, is_proxy)
+                .await?;
         }
 
-        /* match req.get_action() {
-            PlayerAction::Join => {
-                current_players += 1;
-                self.on_player_join(&mut player, &service_ref).await?;
-                self.add_event(&player, &service_ref, &req.get_action(), None)
-                    .await?;
-            }
-            PlayerAction::Leave => {
-                current_players -= 1;
-
-                let session_id = player.get_session().clone().map(|s| s.get_id());
-
-                self.add_event(&player, &service_ref, &req.get_action(), session_id)
-                    .await?;
-                // todo: beim leaver eine zeit setezn der nächste der delteing würde gucjt nacj zeit ja dann delte wenn nicht zeit setzene ...
-                self.on_player_leave(&mut player, &service_ref).await?;
-            }
-        }*/
+        // Die Spielerzahl kommt aus den Sessions und wird nicht hoch- oder runtergezählt.
+        // Dadurch verfälscht ein doppelter oder fehlender Join/Leave die Zahl nicht dauerhaft.
+        let current_players = self.count_players(&id, is_proxy).await?;
 
         let (percent, max_p) = {
             let t = task_ref.read().await;
@@ -226,11 +163,115 @@ impl PlayerManager {
         Ok(())
     }
 
-    async fn update_session(&self, player: &mut Player, service_uuid: &ServiceTypeUuid) -> CloudResult<()> {
-        TablePlayerSessions::update_by_player_id(self.get_db(), player.get_id(), service_uuid)
+    async fn on_proxy_join(
+        &self,
+        player: &mut Player,
+        service_ref: &ServiceProcessRef,
+        proxy_id: &Uuid,
+    ) -> CloudResult<OutgoingMessage> {
+        // Hat der Spieler schon eine Session auf diesem Proxy, ist das ein doppelter Join
+        // (z.B. vom Plugin gesendet). Dann kein neues Event, keine neue Session.
+        let duplicate = matches!(
+            player.get_session(),
+            Some(session) if session.get_proxy_service_uuid() == proxy_id
+        );
+
+        if duplicate {
+            log_warning!(
+                "[Join] Player |{}| has already a session on proxy |{}|, duplicate join ignored",
+                player.get_name(),
+                proxy_id
+            );
+        } else {
+            self.add_event(player, service_ref, &PlayerAction::Join, None)
+                .await?;
+        }
+
+        let out_msg = self.default_connect_response().await;
+
+        if !duplicate {
+            self.create_session(player, proxy_id).await?;
+            self.update_last_login(player).await?;
+        }
+        Ok(out_msg)
+    }
+
+    async fn on_backend_join(
+        &self,
+        player: &mut Player,
+        service_ref: &ServiceProcessRef,
+        backend_id: &Uuid,
+    ) -> CloudResult<()> {
+        self.add_event(player, service_ref, &PlayerAction::Join, None)
+            .await?;
+
+        if player.get_session().is_none() {
+            log_warning!(
+                "[Join] Player |{}| joined backend |{}| without a proxy session",
+                player.get_name(),
+                backend_id
+            );
+            return Ok(());
+        }
+
+        TablePlayerSessions::set_backend_by_player_id(self.get_db(), player.get_id(), backend_id)
             .await?;
         self.set_session_for_player(player).await?;
         Ok(())
+    }
+
+    async fn on_leave(
+        &self,
+        player: &mut Player,
+        service_ref: &ServiceProcessRef,
+        service_id: &Uuid,
+        is_proxy: bool,
+    ) -> CloudResult<()> {
+        let session_id = player.get_session().clone().map(|s| s.get_id());
+        self.add_event(player, service_ref, &PlayerAction::Leave, session_id)
+            .await?;
+
+        if is_proxy {
+            let player_id = player.get_id();
+            match self.delete_session(player).await {
+                Ok(_) => log_info!(7, "Session for Player |{}| deleted", player_id),
+                Err(e) => log_warning!("Cant delete Session for Player |{}|: {}", player_id, e),
+            }
+        } else {
+            // Nur leeren, wenn der Spieler noch auf diesem Backend steht (Serverwechsel)
+            TablePlayerSessions::clear_backend_by_player_id(
+                self.get_db(),
+                player.get_id(),
+                service_id,
+            )
+                .await?;
+            self.set_session_for_player(player).await?;
+        }
+        Ok(())
+    }
+
+    /// Antwort an den Proxy beim Join: der Server, auf den der Spieler verbunden wird
+    async fn default_connect_response(&self) -> OutgoingMessage {
+        let service_manager = self.service_manager.read().await;
+        match service_manager.find_next_default_connect_server().await {
+            Some(s) => {
+                match Utils::convert_to_json(&ServiceInfoResponse::new(s.read().await.get_service()))
+                {
+                    Some(data) => OutgoingMessage::ok(None, OutgoingMessageType::Response, data),
+                    None => OutgoingMessage::err(None, "Cant parse the ServerInfo".to_string()),
+                }
+            }
+            None => OutgoingMessage::err(None, "Cant find a Default Server".to_string()),
+        }
+    }
+
+    async fn count_players(&self, service_id: &Uuid, is_proxy: bool) -> CloudResult<u32> {
+        let count = if is_proxy {
+            TablePlayerSessions::count_by_proxy(self.get_db(), service_id).await?
+        } else {
+            TablePlayerSessions::count_by_backend(self.get_db(), service_id).await?
+        };
+        Ok(count as u32)
     }
 
     async fn delete_session(&self, player: &mut Player) -> CloudResult<()> {
@@ -263,7 +304,7 @@ impl PlayerManager {
             event_type.to_string(),
             session_id_override.or_else(|| player.get_session().clone().map(|s| s.get_id())),
         )
-        .await;
+            .await;
         event.create(self.get_db()).await?;
         Ok(())
     }
@@ -296,4 +337,3 @@ impl Clone for PlayerManagerRef {
         Self(self.0.clone())
     }
 }
-
