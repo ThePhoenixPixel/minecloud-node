@@ -101,6 +101,7 @@ impl ServiceManager {
         self.install_software_lib(service).await?;
         self.set_server_listener(service).await?;
         self.set_plugin_listener(service).await;
+        self.reset_stats(service).await;
         Ok(())
     }
 
@@ -357,6 +358,12 @@ impl ServiceManager {
 
         s.set_plugin_listener(address);
         s.save_to_file();
+    }
+
+    async fn reset_stats(&self, service: &ServiceProcessRef) {
+        let mut s = service.write().await;
+        s.set_current_player(0);
+        drop(s);
     }
 
     pub async fn update_status(
