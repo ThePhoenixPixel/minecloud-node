@@ -63,7 +63,8 @@ impl NodeManager {
                 .await;
         } else {
             // service is remote
-            todo!("Send stop command to Other Node");
+            log_warning!("Not impl! Send stop command to Other Node");
+            return;
         }
     }
     pub async fn is_responsible_for_task(&self, task: &Task) -> bool {
