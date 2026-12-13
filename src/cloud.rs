@@ -14,7 +14,6 @@ use crate::manager::{GroupManagerRef, Manager, NodeManager, PlayerManagerRef, Ta
 use crate::node::scheduler::Scheduler;
 use crate::terminal::Cmd;
 use crate::utils::error::*;
-use crate::utils::error::*;
 use crate::utils::log::logger::Logger;
 
 #[cfg(feature = "rest-api")]
@@ -29,7 +28,7 @@ pub struct Cloud {
     task_manager: TaskManagerRef,
     node_manager: Arc<NodeManager>,
     player_manager: PlayerManagerRef,
-    group_manager: GroupManagerRef,
+    _group_manager: GroupManagerRef,
 }
 
 impl Cloud {
@@ -64,7 +63,7 @@ impl Cloud {
             node_manager: nm,
             task_manager: tm,
             player_manager: pm,
-            group_manager: gm,
+            _group_manager: gm,
         })
     }
 

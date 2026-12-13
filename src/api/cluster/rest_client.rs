@@ -7,14 +7,14 @@ use crate::types::Node;
 use crate::utils::error::CloudResult;
 
 pub struct RestClusterClient {
-    nodes: RwLock<Vec<Node>>,
+    _nodes: RwLock<Vec<Node>>,
     cloud_config: Arc<CloudConfig>,
 }
 
 impl RestClusterClient {
     pub fn new(cloud_config: Arc<CloudConfig>) -> RestClusterClient {
         RestClusterClient {
-            nodes: RwLock::new(Vec::new()),
+            _nodes: RwLock::new(Vec::new()),
             cloud_config,
         }
     }

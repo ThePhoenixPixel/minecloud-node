@@ -1,5 +1,4 @@
 use database_manager::DatabaseManager;
-use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 use uuid::Uuid;
@@ -7,12 +6,9 @@ use uuid::Uuid;
 use crate::api::internal::{
     OutgoingMessage, OutgoingMessageType, PlayerActionMessage, ServiceInfoResponse,
 };
-use crate::cloud::Cloud;
-use crate::config::{CloudConfig, SoftwareConfigRef};
-use crate::database::table::{TablePlayerEvents, TablePlayerSessions, TablePlayers, TableServices};
-use crate::manager::service_manager::ServiceManager;
-use crate::manager::{ServiceManagerRef, TaskManager, TaskManagerRef};
-use crate::types::{EntityId, Player, PlayerAction, PlayerSession, ServiceProcessRef, ServiceStatus};
+use crate::database::table::{TablePlayerEvents, TablePlayerSessions, TablePlayers};
+use crate::manager::{ServiceManagerRef, TaskManagerRef};
+use crate::types::{Player, PlayerAction, PlayerSession, ServiceProcessRef};
 use crate::utils::error::*;
 use crate::utils::utils::Utils;
 use crate::{error, log_info, log_warning};
@@ -22,7 +18,7 @@ pub struct PlayerManager {
     service_manager: ServiceManagerRef,
     task_manager: TaskManagerRef,
 
-    players: HashMap<u64, Player>,
+    //players: HashMap<u64, Player>,
 }
 
 pub struct PlayerManagerRef(Arc<RwLock<PlayerManager>>);
@@ -38,7 +34,7 @@ impl PlayerManager {
             service_manager,
             task_manager,
 
-            players: HashMap::new(),
+            //players: HashMap::new(),
         }
     }
 
