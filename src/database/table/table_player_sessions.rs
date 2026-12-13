@@ -4,9 +4,15 @@ use database_manager::types::{
 use database_manager::{DatabaseController, Table, TableDerive};
 use uuid::Uuid;
 
-use crate::database::DBTools;
 use crate::database::table::TableServices;
+use crate::database::DBTools;
 use crate::types::PlayerSession;
+use database_manager::types::DbType;
+
+pub enum ServiceTypeUuid {
+    Backend(Uuid),
+    Proxy(Uuid)
+}
 
 #[derive(TableDerive, Debug, Clone)]
 #[table_name("t_player_sessions")]
@@ -20,31 +26,22 @@ pub struct TablePlayerSessions {
     updated_at: Option<DBDatetime>,
 
     player_id: DBUInt,
-    service_uuid: DBVarChar,
-}
 
-#[derive(TableDerive, Debug, Clone)]
-pub struct TablePlayerSessionsService {
-    #[primary_key]
-    #[auto_increment]
-    id: DBUInt, // session ID
-    created_at: DBDatetime, // format -> YYYY-MM-DD HH:MM:SS
+    proxy_service_uuid: DBVarChar,
 
     #[nullable]
-    updated_at: Option<DBDatetime>,
-
-    player_id: DBUInt,
-    service_uuid: DBVarChar,
+    backend_service_uuid: Option<DBVarChar>,
 }
 
 impl TablePlayerSessions {
-    pub fn new(player_id: u64, service_uuid: &Uuid) -> Self {
+    pub fn new(player_id: u64, proxy_service_uuid: &Uuid) -> Self {
         TablePlayerSessions {
             id: DBUInt::default(),
             created_at: DBDatetime::get_now(),
             updated_at: None,
             player_id: DBUInt::from(player_id),
-            service_uuid: DBTools::uuid_to_varchar(service_uuid),
+            proxy_service_uuid: DBTools::uuid_to_varchar(proxy_service_uuid),
+            backend_service_uuid: None,
         }
     }
 
@@ -56,7 +53,7 @@ impl TablePlayerSessions {
     pub async fn update_by_player_id<M: DatabaseController>(
         manager: &M,
         id: u64,
-        service_uuid: &Uuid,
+        service_uuid: &ServiceTypeUuid,
     ) -> DbResult<()> {
         manager
             .update(
@@ -67,10 +64,14 @@ impl TablePlayerSessions {
                         "updated_at".to_string(),
                         Value::DateTime(DBDatetime::get_now()),
                     ),
-                    (
-                        "service_uuid".to_string(),
-                        DBTools::uuid_to_value(service_uuid),
-                    ),
+                    match service_uuid {
+                        ServiceTypeUuid::Backend(uuid) => {
+                            ("backend_service_uuid".to_string(), DBTools::uuid_to_value(uuid))
+                        }
+                        ServiceTypeUuid::Proxy(uuid) => {
+                            ("proxy_service_uuid".to_string(), DBTools::uuid_to_value(uuid))
+                        }
+                    }
                 ]),
             )
             .await?;
@@ -110,15 +111,18 @@ impl TablePlayerSessions {
         task_name: &String,
     ) -> DbResult<u64> {
         let table_name = format!("{} ps", Self::table_name());
-        let z1 = format!("{}.service_uuid", TablePlayerSessions::table_name());
+        let z1 = format!("{}.backend_service_uuid", TablePlayerSessions::table_name());
+        let z11 = format!("{}.proxy_service_uuid", TableServices::table_name());
         let z2 = format!("{}.uuid", TableServices::table_name());
         let f = QueryFilters::new().add(Filter::eq(
             format!("{}.task", TableServices::table_name()),
             Value::from(task_name.to_string()),
         ));
-        let rows = db
-            .query_with_join(&table_name, vec![(TableServices::table_name(), z1, z2)], &f)
+        let mut rows = db
+            .query_with_join(&table_name, vec![(TableServices::table_name(), z1, z2.clone())], &f)
             .await?;
+        let rows1 = db.query_with_join(&table_name, vec![(TableServices::table_name(), z11, z2)], &f).await?;
+        rows = [rows, rows1].concat();
 
         Ok(rows.len() as u64)
     }
@@ -132,7 +136,8 @@ impl From<TablePlayerSessions> for PlayerSession {
     fn from(value: TablePlayerSessions) -> Self {
         PlayerSession::new(
             value.get_id(),
-            Uuid::parse_str(value.service_uuid.value().as_ref()).unwrap(),
+            Uuid::parse_str(value.proxy_service_uuid.value().as_ref()).unwrap(),
+            value.backend_service_uuid.map(|s| Uuid::parse_str(s.value().as_ref()).unwrap()),
         )
     }
 }

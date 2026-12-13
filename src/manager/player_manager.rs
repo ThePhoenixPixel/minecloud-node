@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::api::internal::{
     OutgoingMessage, OutgoingMessageType, PlayerActionMessage, ServiceInfoResponse,
 };
-use crate::database::table::{TablePlayerEvents, TablePlayerSessions, TablePlayers};
+use crate::database::table::{ServiceTypeUuid, TablePlayerEvents, TablePlayerSessions, TablePlayers};
 use crate::manager::{ServiceManagerRef, TaskManagerRef};
 use crate::types::{Player, PlayerAction, PlayerSession, ServiceProcessRef};
 use crate::utils::error::*;
@@ -97,7 +97,7 @@ impl PlayerManager {
             } else
             // join on backend Server
             {
-                self.update_session(&mut player, &id).await?;
+                self.update_session(&mut player, &ServiceTypeUuid::Backend(id)).await?;
             }
         } else if req.get_action() == PlayerAction::Leave {
             current_players -= 1;
@@ -226,7 +226,7 @@ impl PlayerManager {
         Ok(())
     }
 
-    async fn update_session(&self, player: &mut Player, service_uuid: &Uuid) -> CloudResult<()> {
+    async fn update_session(&self, player: &mut Player, service_uuid: &ServiceTypeUuid) -> CloudResult<()> {
         TablePlayerSessions::update_by_player_id(self.get_db(), player.get_id(), service_uuid)
             .await?;
         self.set_session_for_player(player).await?;

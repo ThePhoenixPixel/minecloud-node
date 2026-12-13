@@ -21,7 +21,8 @@ pub struct Player {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct PlayerSession {
     id: u64,
-    service_uuid: Uuid,
+    proxy_service_uuid: Uuid,
+    backend_service_uuid: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -89,8 +90,8 @@ impl Player {
 }
 
 impl PlayerSession {
-    pub fn new(id: u64, service_uuid: Uuid) -> PlayerSession {
-        PlayerSession { id, service_uuid }
+    pub fn new(id: u64, proxy_service_uuid: Uuid, backend_service_uuid: Option<Uuid>) -> PlayerSession {
+        PlayerSession { id, proxy_service_uuid, backend_service_uuid }
     }
     pub fn get_id(&self) -> u64 {
         self.id
@@ -100,12 +101,12 @@ impl PlayerSession {
         self.id = id;
     }
 
-    pub fn get_service_uuid(&self) -> &Uuid {
-        &self.service_uuid
+    pub fn get_proxy_service_uuid(&self) -> &Uuid {
+        &self.proxy_service_uuid
     }
 
-    pub fn set_service_id(&mut self, uuid: Uuid) {
-        self.service_uuid = uuid;
+    pub fn set_proxy_service_id(&mut self, uuid: Uuid) {
+        self.proxy_service_uuid = uuid;
     }
 }
 
