@@ -2,12 +2,11 @@ use colored::{ColoredString, Colorize};
 use std::io::Write;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
-use crate::terminal::command::cmd_help::CmdHelp;
-use crate::terminal::command::cmd_reload::CmdReload;
-use crate::terminal::command::cmd_service::CmdService;
+use crate::terminal::command::*;
 use crate::terminal::CommandRegistry;
 use crate::types::CloudRef;
 use crate::{log_error, log_info};
+
 
 pub struct Cmd {
     prefix: ColoredString,
@@ -22,7 +21,8 @@ impl Cmd {
         registry
             .register(CmdHelp)
             .register(CmdService)
-            .register(CmdReload);
+            .register(CmdReload)
+            .register(CmdTask);
 
         Cmd {
             prefix: prefix.clone(),
