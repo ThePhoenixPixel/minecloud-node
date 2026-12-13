@@ -580,6 +580,17 @@ impl ServiceManager {
             }
         }
     }
+    pub async fn get_players_of_task(&self, task_name: &str) -> u32 {
+        let services = self
+            .filter_services(|s| s.is_start() && s.get_task_name() == task_name)
+            .await;
+
+        let mut total = 0;
+        for service in services {
+            total += service.read().await.get_current_players();
+        }
+        total
+    }
 }
 
 fn get_all_from_file() -> Vec<ServiceProcessRef> {
