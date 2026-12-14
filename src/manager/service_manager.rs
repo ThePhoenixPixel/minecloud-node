@@ -13,9 +13,7 @@ use crate::api::internal::{OutgoingMessage, OutgoingMessageType, ServiceInfoResp
 use crate::config::{CloudConfig, SoftwareConfigRef};
 use crate::database::table::TableServices;
 use crate::manager::TaskManagerRef;
-use crate::types::{
-    EntityId, JoinStrategy, Service, ServiceProcess, ServiceProcessRef, ServiceStatus, TaskRef,
-};
+use crate::types::{EntityId, JoinStrategy, Service, ServiceProcess, ServiceProcessRef, ServiceStatus, Task, TaskRef};
 use crate::utils::error::*;
 use crate::utils::utils::Utils;
 use crate::{error, log_info, log_warning};
@@ -36,6 +34,8 @@ impl ServiceManager {
             let t = task_ref.read().await;
             (t.get_name(), t.get_split(), t.clone())
         };
+
+        task.check_is_node_in_list(&self.config.get_name()).ok_or_else(|| error!(NodeNotFoundInTask))?;
 
         let next_free_number =
             TableServices::find_next_free_number(self.get_db(), task_ref).await?;
@@ -591,6 +591,18 @@ impl ServiceManager {
         }
         total
     }
+
+    /// get the Sum of Max Ram for all Running and Starting Local Services
+    async fn get_current_max_ram(&self) -> u32 {
+        let services = self.filter_services(|s| s.is_start()).await;
+        let mut max_ram: u32 = 0;
+        for s in services {
+            max_ram = max_ram + s.read().await.get_config().get_max_ram();
+        }
+
+        max_ram
+    }
+
 }
 
 fn get_all_from_file() -> Vec<ServiceProcessRef> {
