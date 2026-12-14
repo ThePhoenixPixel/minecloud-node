@@ -193,6 +193,14 @@ impl SoftwareConfig {
         Ok(())
     }
 
+    pub async fn install_server_file_all(&self) -> CloudResult<()> {
+        for software in self.software.values() {
+            self.install_server_file(&software).await?
+        }
+
+        Ok(())
+    }
+
     /// install/download the Jar/exe/binary in the Software Path
     pub async fn install_server_file(&self, software: &Software) -> CloudResult<()> {
         let server_path = self.get_software_server_path(&software.create_link());
@@ -218,6 +226,14 @@ impl SoftwareConfig {
                 e
             ),
             WebDownloadResult::Skipped => (),
+        }
+
+        Ok(())
+    }
+
+    pub async fn install_system_plugin_all(&self) -> CloudResult<()> {
+        for software in self.software.values() {
+            self.install_system_plugin(&software).await?
         }
 
         Ok(())
@@ -249,6 +265,14 @@ impl SoftwareConfig {
                 e
             ),
             WebDownloadResult::Skipped => (),
+        }
+
+        Ok(())
+    }
+
+    pub async fn install_libs_all(&self) -> CloudResult<()> {
+        for software in self.software.values() {
+            self.install_libs(&software).await?
         }
 
         Ok(())

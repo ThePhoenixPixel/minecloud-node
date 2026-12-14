@@ -22,8 +22,8 @@ impl Cmd {
             .register(CmdHelp)
             .register(CmdService)
             .register(CmdReload)
-            .register(CmdTask);
-
+            .register(CmdTask)
+            .register(CmdSoftware);
         Cmd {
             prefix: prefix.clone(),
             cloud,
