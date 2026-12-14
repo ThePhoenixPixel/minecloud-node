@@ -1,5 +1,5 @@
-use rand::RngExt;
 use rand::seq::IndexedRandom;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -214,6 +214,21 @@ impl Task {
     }
     pub fn set_static_service(&mut self, value: bool) {
         self.static_service = value;
+    }
+
+    /// check is the node in list or the list is Empty
+    pub fn check_is_node_in_list(&self, node: &str) -> bool {
+        if self.nodes.is_empty() {
+            return true;
+        }
+
+        for n in self.nodes {
+            if n == node {
+                return true;
+            }
+        }
+
+        false
     }
 
     pub fn get_nodes(&self) -> &Vec<String> {
