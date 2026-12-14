@@ -22,7 +22,7 @@ use std::time::Duration;
 use tokio::io;
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
-use tokio::time::{Instant, sleep};
+use tokio::time::{sleep, Instant};
 use uuid::Uuid;
 
 pub struct ServiceProcess {
@@ -241,6 +241,8 @@ impl ServiceProcess {
             pub fn set_plugin_listener(&mut self, address: Address);
             pub fn set_cloud_listener(&mut self, address: Address);
             pub fn set_current_player(&mut self, count: u32);
+            pub fn set_started_at_now(&mut self);
+            pub fn set_stopped_at_now(&mut self);
             pub fn start_idle_timer(&mut self);
         }
     }

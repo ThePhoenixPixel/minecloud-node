@@ -372,7 +372,18 @@ impl ServiceManager {
         status: ServiceStatus,
     ) {
         let mut sp = service_process_ref.write().await;
+        match status {
+            ServiceStatus::Failed => sp.set_stopped_at_now(),
+            ServiceStatus::Starting => {}
+            ServiceStatus::Running => {
+                sp.set_started_at_now();
+                sp.start_idle_timer();
+            },
+            ServiceStatus::Stopping => {}
+            ServiceStatus::Stopped => sp.set_stopped_at_now(),
+        }
         sp.set_status(status);
+
         if let Err(e) = TableServices::update(self.get_db(), sp.get_service()).await {
             log_warning!(2, "Cant update Service in DB: {}", e);
         }

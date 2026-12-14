@@ -78,9 +78,17 @@ impl Service {
     pub fn get_started_at(&self) -> Option<NaiveDateTime> {
         self.started_at
     }
+    pub fn set_started_at_now(&mut self) {
+        self.started_at = Some(Utc::now().naive_utc());
+    }
+
     pub fn get_stopped_at(&self) -> Option<NaiveDateTime> {
         self.stopped_at
     }
+    pub fn set_stopped_at_now(&mut self) {
+        self.stopped_at = Some(Utc::now().naive_utc());
+    }
+
     pub fn get_idle_since(&self) -> Option<NaiveDateTime> {
         self.idle_since
     }
