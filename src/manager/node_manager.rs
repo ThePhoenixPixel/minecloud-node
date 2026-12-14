@@ -14,6 +14,7 @@ pub struct NodeManager {
     cloud_config: Arc<CloudConfig>,
 }
 
+#[derive(PartialEq)]
 enum StartingType {
     Local,
     Cluster,
@@ -93,7 +94,7 @@ impl NodeManager {
     }
 
     pub async fn start_service_from_task(&self, task: &Task) -> CloudResult<()> {
-        if self.find_best_node(task).await = StartingType::Cluster {
+        if self.find_best_node(task).await == StartingType::Cluster {
             // send start request to Node
             return Ok(());
         }
@@ -197,7 +198,7 @@ impl NodeManager {
 
     /// find the best Node in Cluster to Start the new Service from Task
     async fn find_best_node(&self, task: &Task) -> StartingType {
-        if self.can_start_on_local(task) {
+        if self.can_start_on_local(task).await {
             StartingType::Local
         } else {
             StartingType::Cluster
@@ -208,7 +209,7 @@ impl NodeManager {
     /// zb Max Ram würde über schritten werden vom Node?
     /// Nodes defeniert in der Task-Config
     async fn can_start_on_local(&self, task: &Task) -> bool {
-        let sm = self.get_service_manager().read().await;
+        let sm = self.service_manager.read().await;
         let current_max_ram = sm.get_current_max_ram().await;
 
         (task.check_is_node_in_list(&self.cloud_config.get_name())) || (self.cloud_config.get_max_ram() >= current_max_ram + task.get_max_ram() as u64)
