@@ -80,6 +80,7 @@ impl Service {
     }
     pub fn set_started_at_now(&mut self) {
         self.started_at = Some(Utc::now().naive_utc());
+        self.stopped_at = None;
     }
 
     pub fn get_stopped_at(&self) -> Option<NaiveDateTime> {
@@ -87,6 +88,7 @@ impl Service {
     }
     pub fn set_stopped_at_now(&mut self) {
         self.stopped_at = Some(Utc::now().naive_utc());
+        self.started_at = None;
     }
 
     pub fn get_idle_since(&self) -> Option<NaiveDateTime> {
@@ -95,6 +97,9 @@ impl Service {
 
     pub fn start_idle_timer(&mut self) {
         self.idle_since = Some(Utc::now().naive_utc());
+    }
+    pub fn clear_idle_timer(&mut self) {
+        self.idle_since = None;
     }
 
     pub fn get_server_listener(&self) -> &Address {

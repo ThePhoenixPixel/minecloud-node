@@ -244,6 +244,7 @@ impl ServiceProcess {
             pub fn set_started_at_now(&mut self);
             pub fn set_stopped_at_now(&mut self);
             pub fn start_idle_timer(&mut self);
+            pub fn clear_idle_timer(&mut self);
         }
     }
 }

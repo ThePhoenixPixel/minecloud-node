@@ -4,7 +4,7 @@ use std::fmt::Display;
 use crate::log_info;
 use crate::manager::TaskManagerRef;
 use crate::terminal::{candidates, CmdContext, CmdError, CmdResult, Command};
-use crate::types::{EntityId, ServiceProcessRef, TaskRef};
+use crate::types::{EntityId, ServicePlayerStatus, ServiceProcessRef, TaskRef};
 
 pub struct CmdService;
 
@@ -131,6 +131,12 @@ async fn info(ctx: &CmdContext<'_>, args: &[&str]) -> CmdResult {
     };
 
     let service_ref = find_service(ctx, input).await?;
+    let player_status = {
+        let service_manager = ctx.cloud.read().await.get_node_manager().get_service_manager();
+        service_manager.read().await.get_service_player_status(&service_ref).await.unwrap_or(ServicePlayerStatus::Full(101))
+    };
+
+
     let s = service_ref.read().await;
 
     log_info!("Service {}", s.get_name());
@@ -139,6 +145,7 @@ async fn info(ctx: &CmdContext<'_>, args: &[&str]) -> CmdResult {
     row("Status", s.get_status());
     row("Node", s.get_parent_node());
     row("Spieler", s.get_current_players());
+    row("Spieler Status", player_status);
     row("Gestartet", time(s.get_started_at()));
     row("Gestoppt", time(s.get_stopped_at()));
     row("Idle seit", time(s.get_idle_since()));

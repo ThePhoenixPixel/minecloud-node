@@ -3,7 +3,7 @@ use std::cmp::PartialEq;
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
-use strum_macros::EnumIter;
+use strum_macros::{Display, EnumIter};
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
@@ -95,6 +95,12 @@ pub enum ServiceStatus {
 
     #[serde(rename = "stopped")]
     Stopped,
+}
+#[derive(Display)]
+pub enum ServicePlayerStatus {
+    Empty(u32),
+    Optimal(u32),
+    Full(u32),
 }
 
 impl fmt::Display for ServiceStatus {

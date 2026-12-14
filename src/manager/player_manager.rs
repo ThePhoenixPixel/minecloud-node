@@ -8,7 +8,7 @@ use crate::api::internal::{
 };
 use crate::database::table::{TablePlayerEvents, TablePlayerSessions, TablePlayers};
 use crate::manager::{ServiceManagerRef, TaskManagerRef};
-use crate::types::{Player, PlayerAction, PlayerSession, ServiceProcessRef};
+use crate::types::{Player, PlayerAction, PlayerSession, ServicePlayerStatus, ServiceProcessRef};
 use crate::utils::error::*;
 use crate::utils::utils::Utils;
 use crate::{error, log_info, log_warning};
@@ -69,27 +69,42 @@ impl PlayerManager {
             self.on_leave(&mut player, &service_ref, &id, is_proxy)
                 .await?;
         }
-
-        // Die Spielerzahl kommt aus den Sessions und wird nicht hoch- oder runtergezählt.
-        // Dadurch verfälscht ein doppelter oder fehlender Join/Leave die Zahl nicht dauerhaft.
+        // Spielerzahl wird anhand der Sessions neu ermittelt.
+        // Dadurch können doppelte oder fehlende Join-/Leave-Events die Spielerzahl nicht dauerhaft verfälschen.
         let current_players = self.count_players(&id, is_proxy).await?;
 
-        let (percent, max_p) = {
-            let t = task_ref.read().await;
-            (
-                t.get_percent_of_players_to_check_should_auto_stop_the_service(),
-                t.get_max_players(),
-            )
+        {
+            let mut service = service_ref.write().await;
+            service.set_current_player(current_players);
+        }
+
+        let service_player_status = {
+            let sm = self.service_manager.read().await;
+
+            match sm.get_service_player_status(&service_ref).await {
+                Ok(status) => status,
+                Err(e) => {
+                    log_warning!(
+                        "Can't get ServicePlayerStatus from Service: {}, Error: {}",
+                        service_ref.read().await.get_name(),
+                        e
+                    );
+
+                    ServicePlayerStatus::Full(100)
+                }
+            }
         };
 
-        let start_timer = current_players == 0 || percent > (max_p * 100) / current_players;
-        {
-            let mut s = service_ref.write().await;
-            s.set_current_player(current_players);
-            if start_timer {
-                s.start_idle_timer();
+        match service_player_status {
+            ServicePlayerStatus::Empty(_) => {
+                service_ref.write().await.start_idle_timer();
             }
+            ServicePlayerStatus::Optimal(_) => {
+                service_ref.write().await.clear_idle_timer();
+            }
+            ServicePlayerStatus::Full(_) => {}
         }
+
         Ok(out_msg)
     }
 

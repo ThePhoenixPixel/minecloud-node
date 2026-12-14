@@ -2,6 +2,7 @@ use bx::network::address::Address;
 use bx::path::Directory;
 use database_manager::DatabaseManager;
 use std::collections::HashMap;
+use std::env::current_exe;
 use std::fs;
 use std::fs::read_to_string;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use crate::api::internal::{OutgoingMessage, OutgoingMessageType, ServiceInfoResp
 use crate::config::{CloudConfig, SoftwareConfigRef};
 use crate::database::table::TableServices;
 use crate::manager::TaskManagerRef;
-use crate::types::{EntityId, JoinStrategy, Service, ServiceProcess, ServiceProcessRef, ServiceStatus, TaskRef};
+use crate::types::{EntityId, JoinStrategy, Service, ServicePlayerStatus, ServiceProcess, ServiceProcessRef, ServiceStatus, TaskRef};
 use crate::utils::error::*;
 use crate::utils::utils::Utils;
 use crate::{error, log_info, log_warning};
@@ -612,6 +613,48 @@ impl ServiceManager {
         }
 
         max_ram
+    }
+
+    pub async fn get_service_player_status(
+        &self,
+        sp_ref: &ServiceProcessRef,
+    ) -> CloudResult<ServicePlayerStatus> {
+        let (current, task_name) = {
+            let service = sp_ref.read().await;
+
+            (
+                service.get_current_players(),
+                service.get_task_name().to_string(),
+            )
+        };
+
+        let (max_players, empty_percent, fullest_percent) = {
+            let tm = self.task_manager.read().await;
+            let task = tm.get_from_name(&task_name)?;
+            let task = task.read().await;
+
+            (
+                task.get_max_players(),
+                task.get_empty_percent(),
+                task.get_full_percent(),
+            )
+        };
+
+        if max_players == 0 {
+            return Ok(ServicePlayerStatus::Empty(0));
+        }
+
+        let current_percent = (
+            current as u64 * 100 / max_players as u64
+        ) as u32;
+
+        if current_percent <= empty_percent {
+            Ok(ServicePlayerStatus::Empty(current_percent))
+        } else if current_percent >= fullest_percent {
+            Ok(ServicePlayerStatus::Full(current_percent))
+        } else {
+            Ok(ServicePlayerStatus::Optimal(current_percent))
+        }
     }
 
 }
