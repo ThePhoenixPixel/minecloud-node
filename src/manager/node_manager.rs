@@ -2,22 +2,17 @@ use std::sync::Arc;
 
 use crate::api::cluster::{ClusterClient, RestClusterClient};
 use crate::config::CloudConfig;
-use crate::log_warning;
 use crate::manager::{ServiceManagerRef, TaskManagerRef};
 use crate::types::{EntityId, Service, ServiceProcessRef, ServiceStatus, Task};
 use crate::utils::error::*;
+use crate::{error, log_warning};
+
 
 pub struct NodeManager {
     service_manager: ServiceManagerRef,
     task_manager: TaskManagerRef,
     _cluster: Box<dyn ClusterClient>,
     cloud_config: Arc<CloudConfig>,
-}
-
-#[derive(PartialEq)]
-enum StartingType {
-    Local,
-    Cluster,
 }
 
 impl NodeManager {
@@ -73,6 +68,8 @@ impl NodeManager {
             return;
         }
     }
+
+    /// check is the Local Node responsible for the given Task
     pub async fn is_responsible_for_task(&self, task: &Task) -> bool {
         task.is_responsible_node(&self.cloud_config.get_name())
     }
@@ -93,13 +90,18 @@ impl NodeManager {
         services
     }
 
+    /// !!! Main fn to start the service !!!
     pub async fn start_service_from_task(&self, task: &Task) -> CloudResult<()> {
-        if self.find_best_node(task).await == StartingType::Cluster {
-            // send start request to Node
-            return Ok(());
+        // check is the Local node responsible for this Task
+        if !self.is_responsible_for_task(task).await {
+            return Err(error!(CantStartServiceLocal, "Node is not the Responsible for this Task!"));
         }
 
-        // start service local
+        // has enough free RAM?
+        if !self.has_free_ram_local(task).await {
+            return Err(error!(CantStartServiceLocal, "Node has not enough Ram!"));
+        }
+
         let service_ref = {
             let task_ref = {
                 let tm = self.task_manager.read().await;
@@ -110,8 +112,7 @@ impl NodeManager {
             sm.get_or_create_service(&task_ref).await?
         };
 
-        self.service_manager.read().await.start(service_ref).await?;
-        Ok(())
+        self.service_manager.read().await.start(service_ref).await
     }
 
     pub async fn get_online_backend_server(&self) -> Vec<Service> {
@@ -196,23 +197,12 @@ impl NodeManager {
         self.service_manager.clone()
     }
 
-    /// find the best Node in Cluster to Start the new Service from Task
-    async fn find_best_node(&self, task: &Task) -> StartingType {
-        if self.can_start_on_local(task).await {
-            StartingType::Local
-        } else {
-            StartingType::Cluster
-        }
-    }
-
-    /// Prüft ob auf dem lokalen Node, von dieser Task, ein Service gestartet werden kann.
-    /// zb Max Ram würde über schritten werden vom Node?
-    /// Nodes defeniert in der Task-Config
-    async fn can_start_on_local(&self, task: &Task) -> bool {
+    /// check is free RAM on the Local Node from a Task that would be created
+    async fn has_free_ram_local(&self, task: &Task) -> bool {
         let sm = self.service_manager.read().await;
         let current_max_ram = sm.get_current_max_ram().await;
 
-        (task.check_is_node_in_list(&self.cloud_config.get_name())) || (self.cloud_config.get_max_ram() >= current_max_ram + task.get_max_ram() as u64)
+        self.cloud_config.get_max_ram() >= current_max_ram + task.get_max_ram() as u64
     }
 
 }

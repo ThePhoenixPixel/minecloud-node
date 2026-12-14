@@ -7,6 +7,7 @@ use tokio::time::Instant;
 
 use crate::config::{CloudConfig, SoftwareConfigRef};
 use crate::manager::{NodeManager, TaskManagerRef};
+use crate::utils::error::CantStartServiceLocal;
 use crate::{log_error, log_info};
 
 pub struct Scheduler {
@@ -86,6 +87,11 @@ impl Scheduler {
                         log_info!(2, "Server successfully started for Task [{}]", task_name);
                     }
                     Err(e) => {
+                        if e.kind == CantStartServiceLocal {
+                            log_info!(9, "Cant start Service from Task: {} INFO: {:?}", task_name, e.source_message);
+                            break;
+                        }
+
                         log_error!(
                             1,
                             "Service CANT start for Task: [{}]\nError: {}",

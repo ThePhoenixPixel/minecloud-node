@@ -1,4 +1,4 @@
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CloudErrorKind {
     /// Default
     Null,
@@ -59,6 +59,7 @@ pub enum CloudErrorKind {
     CantFindSoftwareFile,
     CantCopySystemPlugin,
     CantCopySoftwareLib,
+    CantStartServiceLocal,
 
     CantFindIPConfigFilePath,
     CantWriteIP,

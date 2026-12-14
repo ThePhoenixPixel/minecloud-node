@@ -217,18 +217,8 @@ impl Task {
     }
 
     /// check is the node in list or the list is Empty
-    pub fn check_is_node_in_list(&self, node: &str) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-
-        for n in &self.nodes {
-            if n == node {
-                return true;
-            }
-        }
-
-        false
+    pub fn is_responsible_node(&self, node_name: &str) -> bool {
+        self.nodes.is_empty() || self.nodes.iter().any(|n| n == node_name)
     }
 
     pub fn get_nodes(&self) -> &Vec<String> {
@@ -424,10 +414,6 @@ impl Task {
 
     pub fn is_delete(&self) -> bool {
         !self.static_service && self.delete_on_stop
-    }
-
-    pub fn is_responsible_node(&self, node_name: &str) -> bool {
-        self.nodes.is_empty() || self.nodes.iter().any(|n| n == node_name)
     }
 
     pub fn get_templates_sorted_by_priority(&self) -> Vec<Template> {

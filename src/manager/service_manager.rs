@@ -13,7 +13,7 @@ use crate::api::internal::{OutgoingMessage, OutgoingMessageType, ServiceInfoResp
 use crate::config::{CloudConfig, SoftwareConfigRef};
 use crate::database::table::TableServices;
 use crate::manager::TaskManagerRef;
-use crate::types::{EntityId, JoinStrategy, Service, ServiceProcess, ServiceProcessRef, ServiceStatus, Task, TaskRef};
+use crate::types::{EntityId, JoinStrategy, Service, ServiceProcess, ServiceProcessRef, ServiceStatus, TaskRef};
 use crate::utils::error::*;
 use crate::utils::utils::Utils;
 use crate::{error, log_info, log_warning};
@@ -35,7 +35,7 @@ impl ServiceManager {
             (t.get_name(), t.get_split(), t.clone())
         };
 
-        task.check_is_node_in_list(&self.config.get_name()).ok_or_else(|| error!(NodeNotFoundInTask))?;
+        task.is_responsible_node(&self.config.get_name()).ok_or_else(|| error!(NodeNotFoundInTask))?;
 
         let next_free_number =
             TableServices::find_next_free_number(self.get_db(), task_ref).await?;
