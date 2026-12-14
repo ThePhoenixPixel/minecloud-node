@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use strum::IntoEnumIterator;
 use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -133,9 +133,9 @@ impl SoftwareConfig {
         let software_config = SoftwareConfig::load(system_config);
 
         for software in software_config.software.values() {
-            software_config.install_server_file(software).await?;
-            software_config.install_system_plugin(software).await?;
-            software_config.install_libs(software).await?;
+            software_config.install_server_file(software, false).await?;
+            software_config.install_system_plugin(software, true).await?;
+            software_config.install_libs(software, false).await?;
         }
 
         Ok(software_config)
@@ -194,16 +194,16 @@ impl SoftwareConfig {
         Ok(())
     }
 
-    pub async fn install_server_file_all(&self) -> CloudResult<()> {
+    pub async fn install_server_file_all(&self, overwrite: bool) -> CloudResult<()> {
         for software in self.software.values() {
-            self.install_server_file(&software).await?
+            self.install_server_file(&software, overwrite).await?
         }
 
         Ok(())
     }
 
     /// install/download the Jar/exe/binary in the Software Path
-    pub async fn install_server_file(&self, software: &Software) -> CloudResult<()> {
+    pub async fn install_server_file(&self, software: &Software, overwrite: bool) -> CloudResult<()> {
         let server_path = self.get_software_server_path(&software.create_link());
         fs::create_dir_all(&server_path).map_err(|e| error!(CantCreateSoftwareConfigPath, e))?;
 
@@ -213,7 +213,7 @@ impl SoftwareConfig {
             None => server_path.join(software.get_name()),
         };
 
-        match Web::download_file(&software_file_url, &jar_path, true).await {
+        match Web::download_file(&software_file_url, &jar_path, overwrite).await {
             WebDownloadResult::Downloaded => log_info!(
                 5,
                 "Downloaded {}-{}",
@@ -232,16 +232,16 @@ impl SoftwareConfig {
         Ok(())
     }
 
-    pub async fn install_system_plugin_all(&self) -> CloudResult<()> {
+    pub async fn install_system_plugin_all(&self, overwrite: bool) -> CloudResult<()> {
         for software in self.software.values() {
-            self.install_system_plugin(&software).await?
+            self.install_system_plugin(&software, overwrite).await?
         }
 
         Ok(())
     }
 
     /// install/download the Plugin in the Software Path
-    pub async fn install_system_plugin(&self, software: &Software) -> CloudResult<()> {
+    pub async fn install_system_plugin(&self, software: &Software, overwrite: bool) -> CloudResult<()> {
         let plugin = software.get_system_plugin();
         if plugin.is_local() {
             return Ok(());
@@ -252,7 +252,7 @@ impl SoftwareConfig {
 
         plugin_path.push(plugin.get_file_name());
 
-        match Web::download_file(plugin.get_download(), &plugin_path, true).await {
+        match Web::download_file(plugin.get_download(), &plugin_path, overwrite).await {
             WebDownloadResult::Downloaded => log_info!(
                 5,
                 "Downloaded plugin for {}-{}",
@@ -271,16 +271,16 @@ impl SoftwareConfig {
         Ok(())
     }
 
-    pub async fn install_libs_all(&self) -> CloudResult<()> {
+    pub async fn install_libs_all(&self, overwrite: bool) -> CloudResult<()> {
         for software in self.software.values() {
-            self.install_libs(&software).await?
+            self.install_libs(&software, overwrite).await?
         }
 
         Ok(())
     }
 
     /// install/download the Lib/dependency in the Software Path
-    pub async fn install_libs(&self, software: &Software) -> CloudResult<()> {
+    pub async fn install_libs(&self, software: &Software, overwrite: bool) -> CloudResult<()> {
         let lib_path = self.get_software_lib_path(&software.create_link());
         fs::create_dir_all(&lib_path).map_err(|e| error!(CantCreateSoftwareConfigPath, e))?;
 
@@ -300,9 +300,13 @@ impl SoftwareConfig {
                 full_path = lib_path.join(lib_file);
             }
 
-            match Web::download_file(url_str, &full_path, true).await {
+            match Web::download_file(url_str, &full_path, overwrite).await {
                 WebDownloadResult::Downloaded => {
                     if url_str.ends_with(".zip") {
+                        if Path::exists(&lib_path) && !overwrite {
+                            continue;
+                        }
+
                         match Zip::extract(&full_path, &lib_path) {
                             Ok(_) => {
                                 log_info!("Zip archive {} successfully extracted!", url_str);

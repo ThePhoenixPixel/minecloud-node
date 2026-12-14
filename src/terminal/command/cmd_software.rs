@@ -35,21 +35,45 @@ impl Command for CmdSoftware {
     }
 }
 
-async fn refresh(ctx: &CmdContext<'_>, args: &[&str]) -> CmdResult {
+
+async fn refresh(
+    ctx: &CmdContext<'_>,
+    args: &[&str],
+) -> CmdResult {
     let sc_ref = ctx.cloud.read().await.get_software_config();
     let sc = sc_ref.read().await;
 
-    match args {
-        ["--plugins"] => sc.install_system_plugin_all().await,
-        ["--libs"] => sc.install_libs_all().await,
-        ["--server_file"] => sc.install_server_file_all().await,
-        &_ => {
-            sc.install_system_plugin_all().await.map_err(|e| CmdError::usage(e.to_string()))?;
-            sc.install_system_plugin_all().await.map_err(|e| CmdError::usage(e.to_string()))?;
-            sc.install_libs_all().await
-        },
-    }.map_err(|e| CmdError::usage(e.to_string()))?;
+    let force = args.contains(&"--force");
+    let options: Vec<&str> = args
+        .iter()
+        .copied()
+        .filter(|arg| *arg != "--force")
+        .collect();
 
-    log_info!("Software complete refreshed");
+    match options.as_slice() {
+        ["--plugins"] => {
+            sc.install_system_plugin_all(force).await
+        }
+
+        ["--libs"] => {
+            sc.install_libs_all(force).await
+        }
+
+        ["--server_file"] => {
+            sc.install_server_file_all(force).await
+        }
+
+        [] => {
+            sc.install_system_plugin_all(force).await?;
+            sc.install_libs_all(force).await?;
+            sc.install_server_file_all(force).await
+        }
+
+        _ => return Err(CmdError::usage("Invalid refresh arguments")),
+    }
+        .map_err(|e| CmdError::usage(e.to_string()))?;
+
+    log_info!("Software complete refreshed (force: {})", force);
+
     Ok(())
 }
