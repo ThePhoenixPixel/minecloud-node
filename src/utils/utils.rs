@@ -330,6 +330,7 @@ impl Zip {
     pub fn extract(
         zip_file_path: &PathBuf,
         out_folder: &PathBuf,
+        overwrite: bool,
     ) -> Result<(), Box<dyn Error>> {
         let file = File::open(zip_file_path)?;
         let mut archive = ZipArchive::new(file)?;
@@ -339,7 +340,7 @@ impl Zip {
         let root = out_folder.canonicalize()?;
 
         const MAX_FILES: usize = 10_000;
-        const MAX_TOTAL_SIZE: u64 = 1024 * 1024 * 1024; // 1 GB
+        const MAX_TOTAL_SIZE: u64 = 1024 * 1024 * 1024;
 
         if archive.len() > MAX_FILES {
             return Err("Too many files in ZIP archive".into());
@@ -357,23 +358,21 @@ impl Zip {
                 return Err("Symbolic links are not allowed".into());
             }
 
-            let name = match entry.name() {
-                Ok(name) => name,
-                Err(e) => return Err(e.into()),
-            };
-
+            let name = entry.name().map_err(|e| e)?;
             let relative = PathBuf::from(name.as_ref());
 
             if relative.components().any(|component| {
                 matches!(
-                    component,
-                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
-                )
+                component,
+                Component::ParentDir
+                    | Component::RootDir
+                    | Component::Prefix(_)
+            )
             }) {
                 return Err("Unsafe ZIP entry path".into());
             }
 
-            let target = root.join(relative);
+            let target = root.join(&relative);
 
             if !target.starts_with(&root) {
                 return Err("ZIP path traversal detected".into());
@@ -396,11 +395,17 @@ impl Zip {
                 fs::create_dir_all(parent)?;
             }
 
+            // Skip existing files if overwrite is disabled.
+            if !overwrite && target.exists() {
+                continue;
+            }
+
             let mut output = File::create(&target)?;
             io::copy(&mut entry, &mut output)?;
         }
 
         Ok(())
     }
+
 }
 

@@ -281,12 +281,14 @@ impl SoftwareConfig {
 
     /// install/download the Lib/dependency in the Software Path
     pub async fn install_libs(&self, software: &Software, overwrite: bool) -> CloudResult<()> {
+        let mut intern_overwrite = overwrite;
         let lib_path = self.get_software_lib_path(&software.create_link());
         fs::create_dir_all(&lib_path).map_err(|e| error!(CantCreateSoftwareConfigPath, e))?;
 
         for (url_str, lib_file) in software.get_software_lib() {
             let mut full_path = PathBuf::new();
             if url_str.ends_with(".zip") {
+                intern_overwrite = true;
                 let url_file_name = match Url::extract_filename_from_url(url_str) {
                     Some(file) => file,
                     None => {
@@ -300,34 +302,36 @@ impl SoftwareConfig {
                 full_path = lib_path.join(lib_file);
             }
 
-            match Web::download_file(url_str, &full_path, overwrite).await {
+            match Web::download_file(url_str, &full_path, intern_overwrite).await {
                 WebDownloadResult::Downloaded => {
                     if url_str.ends_with(".zip") {
-                        if Path::exists(&lib_path) && !overwrite {
-                            continue;
-                        }
-
-                        match Zip::extract(&full_path, &lib_path) {
+                        match Zip::extract(&full_path, &lib_path, overwrite) {
                             Ok(_) => {
-                                log_info!("Zip archive {} successfully extracted!", url_str);
-                                if fs::remove_file(&full_path).is_err() {
-                                    log_warning!("Cant remove the Zip archive in {:?}", &full_path);
-                                };
-                                continue;
+                                if overwrite {
+                                    log_info!("Zip archive {} successfully extracted!", url_str);
+                                }
                             }
                             Err(e) => {
                                 log_warning!("Cant extract Zip archive {} to {:?} Error: {:?}", url_str, &lib_path, e);
-                                continue;
                             }
                         }
 
+                        if fs::remove_file(&full_path).is_err() {
+                            log_warning!("Cant remove the Zip archive in {:?}", &full_path);
+                        };
+                    } else {
+                        log_info!(5, "Downloaded lib {} to {:?}", url_str, full_path);
                     }
-                    log_info!(5, "Downloaded lib {} to {:?}", url_str, full_path)
+                    continue
                 }
                 WebDownloadResult::Error(e) => {
-                    log_warning!("Failed to download lib {}: {}", url_str, e)
+                    log_warning!("Failed to download lib {}: {}", url_str, e);
+                    continue
                 }
-                WebDownloadResult::Skipped => (),
+                WebDownloadResult::Skipped => {
+                    log_info!(9, "Skipped {}", url_str);
+                    continue
+                },
             }
         }
 
