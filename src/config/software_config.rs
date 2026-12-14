@@ -1,6 +1,7 @@
 use bx::network::url::Url;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 use crate::config::cloud_config::CloudConfig;
 use crate::types::{SoftwareLink, SoftwareType};
 use crate::utils::error::*;
-use crate::utils::utils::{Web, WebDownloadResult};
+use crate::utils::utils::{Web, WebDownloadResult, Zip};
 use crate::{error, log_info, log_warning};
 
 #[derive(Debug)]
@@ -183,7 +184,7 @@ impl SoftwareConfig {
                 WebDownloadResult::Downloaded => {
                     log_info!(5, "Successfully downloaded software config: {}", file)
                 }
-                WebDownloadResult::Err(e) => {
+                WebDownloadResult::Error(e) => {
                     log_warning!(3, "Cant download Software Config: {} Error: {}", file, e)
                 }
                 WebDownloadResult::Skipped => (),
@@ -219,7 +220,7 @@ impl SoftwareConfig {
                 software.get_name(),
                 software.get_version()
             ),
-            WebDownloadResult::Err(e) => log_warning!(
+            WebDownloadResult::Error(e) => log_warning!(
                 "Failed to download {}-{}: {}",
                 software.get_name(),
                 software.get_version(),
@@ -258,7 +259,7 @@ impl SoftwareConfig {
                 software.get_name(),
                 software.get_version()
             ),
-            WebDownloadResult::Err(e) => log_warning!(
+            WebDownloadResult::Error(e) => log_warning!(
                 "Failed to download plugin for {}-{}: {}",
                 software.get_name(),
                 software.get_version(),
@@ -284,13 +285,42 @@ impl SoftwareConfig {
         fs::create_dir_all(&lib_path).map_err(|e| error!(CantCreateSoftwareConfigPath, e))?;
 
         for (url_str, lib_file) in software.get_software_lib() {
-            let full_path = lib_path.join(lib_file);
+            let mut full_path = PathBuf::new();
+            if url_str.ends_with(".zip") {
+                let url_file_name = match Url::extract_filename_from_url(url_str) {
+                    Some(file) => file,
+                    None => {
+                        log_warning!("No file name found in Url: {}", url_str);
+                        continue;
+                    }
+                };
 
-            match Web::download_file(url_str, &full_path, false).await {
+                full_path = lib_path.join(url_file_name);
+            } else {
+                full_path = lib_path.join(lib_file);
+            }
+
+            match Web::download_file(url_str, &full_path, true).await {
                 WebDownloadResult::Downloaded => {
+                    if url_str.ends_with(".zip") {
+                        match Zip::extract(&full_path, &lib_path) {
+                            Ok(_) => {
+                                log_info!("Zip archive {} successfully extracted!", url_str);
+                                if fs::remove_file(&full_path).is_err() {
+                                    log_warning!("Cant remove the Zip archive in {:?}", &full_path);
+                                };
+                                continue;
+                            }
+                            Err(e) => {
+                                log_warning!("Cant extract Zip archive {} to {:?} Error: {:?}", url_str, &lib_path, e);
+                                continue;
+                            }
+                        }
+
+                    }
                     log_info!(5, "Downloaded lib {} to {:?}", url_str, full_path)
                 }
-                WebDownloadResult::Err(e) => {
+                WebDownloadResult::Error(e) => {
                     log_warning!("Failed to download lib {}: {}", url_str, e)
                 }
                 WebDownloadResult::Skipped => (),
