@@ -42,6 +42,7 @@ pub enum CloudErrorKind {
     CantSerializeTask,
     CantCreateTaskFile,
     CantWriteTaskFile,
+    NodeNotFoundInTask,
 
     /// 22.xxx Template
     TemplateNotFound,
