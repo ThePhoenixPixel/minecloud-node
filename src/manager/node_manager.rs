@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use crate::api::cluster::{ClusterClient, RestClusterClient};
 use crate::config::CloudConfig;
+use crate::log_warning;
 use crate::manager::{ServiceManagerRef, TaskManagerRef};
 use crate::types::{EntityId, Service, ServiceProcessRef, ServiceStatus, Task};
 use crate::utils::error::*;
-use crate::{error, log_warning};
 
 pub struct NodeManager {
     service_manager: ServiceManagerRef,
@@ -94,18 +94,13 @@ impl NodeManager {
         }
         // start service local
         let service_ref = {
-            let tasks = {
+            let task_ref = {
                 let tm = self.task_manager.read().await;
-                tm.filter_tasks(|t| t.get_name() == task.get_name()).await
-            };
-
-            let task_ref = match tasks.first() {
-                Some(task_ref) => task_ref,
-                None => return Err(error!(CantFindTaskFromName)),
+                tm.get_from_name(&task.get_name())?
             };
 
             let mut sm = self.service_manager.write().await;
-            sm.get_or_create_service(task_ref).await?
+            sm.get_or_create_service(&task_ref).await?
         };
 
         self.service_manager.read().await.start(service_ref).await?;
