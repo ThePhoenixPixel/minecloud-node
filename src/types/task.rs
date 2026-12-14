@@ -222,7 +222,7 @@ impl Task {
             return true;
         }
 
-        for n in self.nodes {
+        for n in &self.nodes {
             if n == node {
                 return true;
             }
