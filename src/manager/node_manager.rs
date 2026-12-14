@@ -14,6 +14,11 @@ pub struct NodeManager {
     cloud_config: Arc<CloudConfig>,
 }
 
+enum StartingType {
+    Local,
+    Cluster,
+}
+
 impl NodeManager {
     pub async fn new(
         cloud_config: Arc<CloudConfig>,
@@ -88,10 +93,11 @@ impl NodeManager {
     }
 
     pub async fn start_service_from_task(&self, task: &Task) -> CloudResult<()> {
-        if self.cloud_config.get_name() != self.find_best_node(task).await {
+        if self.find_best_node(task).await = StartingType::Cluster {
             // send start request to Node
             return Ok(());
         }
+
         // start service local
         let service_ref = {
             let task_ref = {
@@ -190,7 +196,22 @@ impl NodeManager {
     }
 
     /// find the best Node in Cluster to Start the new Service from Task
-    async fn find_best_node(&self, _task: &Task) -> String {
-        String::from("Node-1")
+    async fn find_best_node(&self, task: &Task) -> StartingType {
+        if self.can_start_on_local(task) {
+            StartingType::Local
+        } else {
+            StartingType::Cluster
+        }
     }
+
+    /// Prüft ob auf dem lokalen Node, von dieser Task, ein Service gestartet werden kann.
+    /// zb Max Ram würde über schritten werden vom Node?
+    /// Nodes defeniert in der Task-Config
+    async fn can_start_on_local(&self, task: &Task) -> bool {
+        let sm = self.get_service_manager().read().await;
+        let current_max_ram = sm.get_current_max_ram().await;
+
+        (task.check_is_node_in_list(&self.cloud_config.get_name())) || (self.cloud_config.get_max_ram() >= current_max_ram + task.get_max_ram() as u64)
+    }
+
 }

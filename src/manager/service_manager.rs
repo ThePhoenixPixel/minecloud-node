@@ -593,11 +593,11 @@ impl ServiceManager {
     }
 
     /// get the Sum of Max Ram for all Running and Starting Local Services
-    async fn get_current_max_ram(&self) -> u32 {
+    pub async fn get_current_max_ram(&self) -> u64 {
         let services = self.filter_services(|s| s.is_start()).await;
-        let mut max_ram: u32 = 0;
+        let mut max_ram: u64 = 0;
         for s in services {
-            max_ram = max_ram + s.read().await.get_config().get_max_ram();
+            max_ram = max_ram + s.read().await.get_config().get_max_ram() as u64;
         }
 
         max_ram
